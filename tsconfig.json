@@ -10,7 +10,10 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@fairground/runtime": ["../fairground/packages/fairground-runtime/src"]
+      "@fairground/runtime": [
+        "../../packages/fairground-runtime/src",
+        "../fairground/packages/fairground-runtime/src"
+      ]
     }
   },
   "include": ["ride/src", "ride/test"]
