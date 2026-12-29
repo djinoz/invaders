@@ -19,12 +19,24 @@ export interface InvadersState {
   mostCleared: number; // most waves cleared in one game
   games: number;
   muted: boolean;
+  recentScores: ScoreRecord[];
+}
+
+export interface ScoreRecord {
+  score: number;
+  wave: number;
+  playedAt: string;
 }
 
 // Clearing this many waves in one game completes the ride.
 export const GOAL = 5;
 
 const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+const scoreRecord = (v: unknown): ScoreRecord | undefined => {
+  const r = v as Partial<ScoreRecord> | null;
+  if (!Number.isInteger(r?.score) || !Number.isInteger(r?.wave) || typeof r?.playedAt !== 'string') return undefined;
+  return { score: Math.max(0, r.score!), wave: Math.max(1, r.wave!), playedAt: r.playedAt };
+};
 
 export function stateFrom(raw: unknown): InvadersState {
   const r = raw as Partial<InvadersState> | null;
@@ -34,6 +46,9 @@ export function stateFrom(raw: unknown): InvadersState {
     mostCleared: count(r?.mostCleared),
     games: count(r?.games),
     muted: r?.muted === true,
+    recentScores: Array.isArray(r?.recentScores)
+      ? r.recentScores.map(scoreRecord).filter((x): x is ScoreRecord => !!x).slice(0, 5)
+      : [],
   };
 }
 
@@ -70,6 +85,7 @@ const TEMPLATE = `
   <div class="lives"><b data-ref="lives">3</b><span data-ref="lifeIcons"></span></div>
   <button type="button" class="mute" data-ref="mute" aria-pressed="false">SOUND ON</button>
 </div>
+<div class="records" data-ref="records"></div>
 <div class="touch" aria-hidden="true">
   <button type="button" data-hold="left">◀</button>
   <button type="button" data-hold="fire">FIRE</button>
@@ -109,6 +125,8 @@ export const plugin: FairgroundPlugin = {
     let root: HTMLElement | undefined;
     const refs: Record<string, HTMLElement> = {};
     let shown = '';
+    let leaderboard: Array<{ nickname: string; score: number; wave: number }> = [];
+    let leaderboardLoading = false;
 
     const save = () => {
       ctx.progress.report(progressOf(state));
@@ -116,14 +134,90 @@ export const plugin: FairgroundPlugin = {
     };
 
     const record = (score: number, wave: number, cleared: number, finished: boolean) => {
+      const playedAt = new Date().toISOString();
       state = {
         ...state,
         highScore: Math.max(state.highScore, score),
         bestWave: Math.max(state.bestWave, wave),
         mostCleared: Math.max(state.mostCleared, cleared),
         games: state.games + (finished ? 1 : 0),
+        recentScores: finished ? [{ score, wave, playedAt }, ...state.recentScores].slice(0, 5) : state.recentScores,
       };
       save();
+      if (finished) void submitScore(score, wave);
+    };
+
+    const renderRecords = () => {
+      if (!root) return;
+      const records = refs.records!;
+      records.replaceChildren();
+      const heading = document.createElement('h3');
+      heading.textContent = 'LAST 5 SCORES';
+      records.append(heading);
+      if (state.recentScores.length === 0) {
+        const empty = document.createElement('p');
+        empty.textContent = ctx.user.kind === 'signed-in' ? 'No scores yet.' : 'Sign in to keep your scores.';
+        records.append(empty);
+      } else {
+        const list = document.createElement('ol');
+        for (const score of state.recentScores) {
+          const item = document.createElement('li');
+          item.textContent = `${score.score} · wave ${score.wave}`;
+          list.append(item);
+        }
+        records.append(list);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = ctx.user.kind === 'signed-in' ? 'LEADERBOARD' : 'SIGN IN & SAVE SCORES';
+      button.addEventListener('click', () => {
+        if (ctx.user.kind !== 'signed-in') ctx.account.requestSignIn('Sign in to save scores and join the Invaders leaderboard.');
+        else void loadLeaderboard(true);
+      });
+      records.append(button);
+      if (leaderboardLoading) {
+        const loading = document.createElement('p');
+        loading.textContent = 'Loading leaderboard…';
+        records.append(loading);
+      } else if (leaderboard.length) {
+        const title = document.createElement('h3');
+        title.textContent = 'LEADERBOARD';
+        records.append(title);
+        const list = document.createElement('ol');
+        for (const entry of leaderboard) {
+          const item = document.createElement('li');
+          item.textContent = `${entry.nickname} · ${entry.score} · wave ${entry.wave}`;
+          list.append(item);
+        }
+        records.append(list);
+      }
+    };
+
+    const loadLeaderboard = async (show = false) => {
+      if (!ctx.functions) return;
+      leaderboardLoading = true;
+      if (show) renderRecords();
+      try {
+        const result = await ctx.functions.call<{ entries: Array<{ nickname: string; score: number; wave: number }> }>('getLeaderboard', {});
+        leaderboard = result.entries;
+      } catch {
+        leaderboard = [];
+      } finally {
+        leaderboardLoading = false;
+        renderRecords();
+      }
+    };
+
+    const submitScore = async (score: number, wave: number) => {
+      if (ctx.user.kind !== 'signed-in' || !ctx.functions) return;
+      const nickname = (await ctx.account.nickname()) ?? (await ctx.account.requestNickname('Choose a nickname for the Invaders leaderboard.'));
+      if (!nickname) return;
+      try {
+        await ctx.functions.call('submitScore', { score, wave });
+        await loadLeaderboard();
+      } catch {
+        // The local Fairground snapshot remains authoritative if the network is unavailable.
+      }
     };
 
     const renderOverlay = () => {
@@ -155,6 +249,7 @@ export const plugin: FairgroundPlugin = {
       refs.mute!.textContent = state.muted ? 'SOUND OFF' : 'SOUND ON';
       refs.mute!.setAttribute('aria-pressed', String(state.muted));
       renderOverlay();
+      renderRecords();
     };
 
     const setPaused = (p: boolean) => {
@@ -330,6 +425,7 @@ export const plugin: FairgroundPlugin = {
         raf = requestAnimationFrame(frame);
 
         ctx.progress.report(progressOf(state));
+        void loadLeaderboard();
         renderHud();
 
         return () => {

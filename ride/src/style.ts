@@ -29,6 +29,12 @@ export const STYLE = `
 .fg-invaders .lives span{display:inline-flex;gap:6px}
 .fg-invaders .lives canvas{image-rendering:pixelated}
 .fg-invaders .mute{padding:4px 10px;border:1px solid currentColor;border-radius:4px;background:transparent;color:var(--white);font-size:.8rem}
+.fg-invaders .records{margin-top:14px;padding-top:10px;border-top:1px solid #26352a;color:#c8eacb;font-size:.85rem}
+.fg-invaders .records h3{margin:8px 0 4px;color:var(--green);font-size:.8rem;letter-spacing:.12em}
+.fg-invaders .records p{margin:4px 0;opacity:.8}
+.fg-invaders .records ol{margin:4px 0 8px;padding-left:24px;display:grid;gap:2px}
+.fg-invaders .records button{padding:5px 9px;border:1px solid var(--green);border-radius:4px;background:transparent;color:var(--green);font-size:.75rem}
+.fg-invaders .records button:hover{background:var(--green);color:#000}
 .fg-invaders .touch{display:none;grid-template-columns:1fr 1.4fr 1fr;gap:10px;margin-top:12px}
 .fg-invaders .touch button{padding:18px 0;border:2px solid var(--green);border-radius:8px;background:#0d1a0f;color:var(--green);font-size:1.2rem;touch-action:none}
 .fg-invaders .touch button:active{background:var(--green);color:#000}
