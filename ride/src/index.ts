@@ -127,6 +127,7 @@ export const plugin: FairgroundPlugin = {
     let shown = '';
     let leaderboard: Array<{ nickname: string; score: number; wave: number }> = [];
     let leaderboardLoading = false;
+    let leaderboardError = '';
 
     const save = () => {
       ctx.progress.report(progressOf(state));
@@ -179,6 +180,10 @@ export const plugin: FairgroundPlugin = {
         const loading = document.createElement('p');
         loading.textContent = 'Loading leaderboard…';
         records.append(loading);
+      } else if (leaderboardError) {
+        const error = document.createElement('p');
+        error.textContent = leaderboardError;
+        records.append(error);
       } else if (leaderboard.length) {
         const title = document.createElement('h3');
         title.textContent = 'LEADERBOARD';
@@ -196,12 +201,14 @@ export const plugin: FairgroundPlugin = {
     const loadLeaderboard = async (show = false) => {
       if (!ctx.functions) return;
       leaderboardLoading = true;
+      leaderboardError = '';
       if (show) renderRecords();
       try {
         const result = await ctx.functions.call<{ entries: Array<{ nickname: string; score: number; wave: number }> }>('getLeaderboard', {});
         leaderboard = result.entries;
-      } catch {
+      } catch (error) {
         leaderboard = [];
+        leaderboardError = error instanceof Error ? `Leaderboard unavailable: ${error.message}` : 'Leaderboard unavailable right now.';
       } finally {
         leaderboardLoading = false;
         renderRecords();
