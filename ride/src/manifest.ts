@@ -30,4 +30,13 @@ export const manifest: PluginManifest = {
   },
   stateSchemaVersion: 1,
   privacy: { sensitivity: 'low', cloudSyncDefault: 'on' },
+  backend: {
+    storage: 'trusted-collections',
+    callables: [
+      { name: 'getLeaderboard', auth: 'optional' },
+      { name: 'submitScore', auth: 'email', rateLimit: 'score-submit' },
+    ],
+    collections: [{ name: 'invadersLeaderboard', access: 'trusted-function-only' }],
+    secrets: [],
+  },
 };
